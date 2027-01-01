@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Clip Maker | Duraa David</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}[hidden]{display:none!important}
+body{background:#0d0606;color:#f7ece6;font:16px/1.5 system-ui,sans-serif;padding:20px 16px 60px;max-width:520px;margin:auto}
+h1,h2{font-family:Anton,Impact,sans-serif;font-weight:400;text-transform:uppercase}h1{font-size:40px}h2{font-size:22px;margin:30px 0 8px}
+p,small{color:#c4aaa4;font-size:14px}a{color:#ff4a3d}
+label{display:block;margin-top:12px;font-size:14px}
+input,select,textarea{display:block;width:100%;margin-top:4px;padding:11px;border-radius:10px;border:1px solid #ffffff40;background:#1a0c0c;color:inherit;font:inherit}
+button{padding:11px 18px;border-radius:99px;border:1px solid #ffffff40;background:#1a0c0c;color:inherit;font:600 14px system-ui,sans-serif;cursor:pointer}
+button.main,button[aria-pressed=true]{background:#ff4a3d;border-color:#ff4a3d;color:#1a0503}button:disabled{opacity:.4}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#tap{width:100%;padding:24px;font-size:18px;margin-top:12px}
+#next{font-size:20px;text-align:center;margin-top:12px;min-height:30px;color:#f7ece6}
+canvas{display:block;width:100%;max-width:300px;margin:12px auto;border-radius:14px;background:#000}
+video.out{display:block;width:100%;max-width:300px;margin:12px auto;border-radius:14px}
+#status{margin-top:10px;text-align:center;color:#f7ece6}
+</style></head><body>
+<a href="index.html">&larr; Home</a>
+<h1>Clip Maker</h1>
+<p>Your songs, lyrics and timing are saved only in this browser on this device. Keep your original files, because the browser can clear saved data.</p>
+
+<h2>1. Song</h2>
+<label>Saved songs<select id="songs"></select></label>
+<label>Add a new song (MP3, M4A or WAV)<input id="audioFile" type="file" accept="audio/*"></label>
+<div id="editor" hidden>
+<label>Lyrics, one short line per row. Use a single - for an instrumental gap.<textarea id="lyrics" rows="8"></textarea></label>
+<div class="row"><button id="save">Save lyrics</button><button id="del">Delete song</button></div>
+
+<h2>2. Sync</h2>
+<p>Press Start, then tap the big button the moment each line begins. Do this once per song.</p>
+<div class="row"><button id="syncStart" class="main">Start syncing</button><button id="undo">Undo last tap</button><button id="stop">Stop</button></div>
+<p id="next" aria-live="polite"></p>
+<button id="tap" class="main" disabled>Tap</button>
+<div class="row"><button id="earlier">Lyrics 0.1s earlier</button><button id="later">Lyrics 0.1s later</button></div>
+
+<h2>3. Style</h2>
+<div class="row" id="templates"></div>
+<label>Your video (optional, one you filmed or may use)<input id="videoFile" type="file" accept="video/*"></label>
+<label>Caption at the top<input id="caption" maxlength="60" placeholder="New music from Duraa David"></label>
+<label>Start the clip at (seconds into the song)<input id="from" type="number" min="0" step="0.5" value="0"></label>
+<label>Clip length<select id="len"><option value="15">15 seconds</option><option value="30" selected>30 seconds</option><option value="60">60 seconds</option></select></label>
+<canvas id="view" width="720" height="1280"></canvas>
+<div class="row"><button id="preview">Preview</button><button id="make" class="main">Make video</button></div>
+<p>While the video is being made, keep this screen open.</p>
+</div>
+<p id="status" role="status"></p>
+<div id="result" hidden><video class="out" id="out" controls playsinline></video>
+<div class="row"><button id="share" class="main">Share</button><a id="download"><button>Save file</button></a></div></div>
+
+<script>
+const $=id=>document.getElementById(id), say=t=>$("status").textContent=t;
+const cv=$("view"), g=cv.getContext("2d");
+let db, song=null, buffer=null, ctx, src=null, t0=0, offset=0, raf=0, video=null, mode="idle", tpl=0, file=null, rec=null;
+
+const T=[
+ {name:"Bold",font:"900 76px Impact,Anton,sans-serif",color:"#fff",hi:"#ff4a3d",bg:["#4a1010","#0d0606"],up:true,anim:"pop"},
+ {name:"Karaoke",font:"800 60px system-ui,sans-serif",color:"#ffffff80",hi:"#ffd23f",bg:["#101a3a","#05060d"],anim:"fill"},
+ {name:"Neon",font:"700 66px system-ui,sans-serif",color:"#fff",hi:"#3ff3ff",bg:["#1c0636","#050008"],glow:true,anim:"fade"},
+ {name:"Typewriter",font:"700 52px Courier,monospace",color:"#f4e9d0",hi:"#f4e9d0",bg:["#3a3026","#14100c"],anim:"type"},
+ {name:"Slide",font:"800 68px Georgia,serif",color:"#fff",hi:"#ffb3c7",bg:["#5a1740","#12040d"],anim:"slide"},
+ {name:"Minimal",font:"600 48px system-ui,sans-serif",color:"#111",hi:"#111",bg:["#f7f2ea","#e6ddd0"],anim:"fade",low:true}
+];
+
+const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const store=m=>db.transaction("songs",m).objectStore("songs");
+async function list(id){
+  const all=await req(store("readonly").getAll());
+  $("songs").replaceChildren(new Option(all.length?"Choose a song":"No saved songs yet",""),...all.map(s=>new Option(s.name,s.id)));
+  if(id)$("songs").value=id;
+}
+async function put(){try{song.id=await req(store("readwrite").put(song));return true}catch{say("Couldn't save. Your device storage may be full.");return false}}
+const lines=()=>song.lyrics.split("\n").map(l=>l.trim()).filter(Boolean);
+function audio(){ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();return ctx}
+
+async function open(id){
+  halt();$("result").hidden=true;
+  song=id?await req(store("readonly").get(+id)):null;buffer=null;
+  $("editor").hidden=true;if(!song)return;
+  say("Loading song...");
+  try{buffer=await audio().decodeAudioData(song.data.slice(0))}catch{say("This audio file can't be read. Try an MP3.");return}
+  $("lyrics").value=song.lyrics;$("editor").hidden=false;say("");showNext();draw(+$("from").value||0);
+}
+$("songs").onchange=e=>open(e.target.value);
+$("audioFile").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;audio();
+  song={name:f.name.replace(/\.[^.]+$/,""),data:await f.arrayBuffer(),lyrics:"",times:[]};
+  if(await put()){await list(song.id);await open(song.id);navigator.storage?.persist?.()}
+  e.target.value="";
+};
+async function saveLyrics(){
+  const v=$("lyrics").value;
+  if(v!==song.lyrics){
+    const before=lines();song.lyrics=v;const after=lines();
+    let same=0;while(same<song.times.length&&before[same]===after[same])same++;
+    if(before.length!==after.length)song.times.length=same;
+  }
+  const ok=await put();showNext();return ok;
+}
+$("save").onclick=async()=>{halt();if(await saveLyrics())say("Saved.")};
+$("del").onclick=async()=>{if(!confirm("Delete this song and its lyrics from this device?"))return;halt();await req(store("readwrite").delete(song.id));await list();open("");say("Deleted.")};
+
+function showNext(){const l=lines(),n=song.times.length;$("next").textContent=!l.length?"Add your lyrics first.":n<l.length?"Next: "+l[n]:"All "+l.length+" lines are synced."}
+
+function halt(){
+  cancelAnimationFrame(raf);
+  if(src){src.onended=null;try{src.stop()}catch{}src=null}
+  if(video)video.pause();
+  if(rec&&rec.state!=="inactive"){rec.onstop=null;rec.stop()}
+  rec=null;mode="idle";$("tap").disabled=true;$("make").disabled=false;
+}
+const now=()=>offset+Math.max(0,ctx.currentTime-t0);
+function start(from,length,extra){
+  audio();src=ctx.createBufferSource();src.buffer=buffer;src.connect(ctx.destination);if(extra)src.connect(extra);
+  offset=from;t0=ctx.currentTime+.15;src.start(t0,from,length);
+  if(video){video.currentTime=0;video.play().catch(()=>{})}
+}
+function loop(){draw(now());raf=requestAnimationFrame(loop)}
+
+$("syncStart").onclick=async()=>{
+  halt();if(!await saveLyrics())return;if(!lines().length)return;
+  song.times=[];showNext();mode="sync";$("tap").disabled=false;say("Playing. Tap as each line starts.");
+  start(0);src.onended=()=>{halt();put();say("Song finished. "+song.times.length+" of "+lines().length+" lines synced.")};
+};
+$("tap").onpointerdown=$("tap").onclick=e=>{
+  if(mode!=="sync"||(e.type==="click"&&e.detail!==0))return;
+  song.times.push(now());showNext();put();
+  if(song.times.length>=lines().length){$("tap").disabled=true;say("All lines synced and saved. Press Stop when ready.")}
+};
+$("undo").onclick=()=>{song.times.pop();put();showNext();if(mode==="sync")$("tap").disabled=false};
+$("stop").onclick=()=>{halt();put();say("Stopped.")};
+const nudge=d=>{song.times=song.times.map(t=>Math.max(0,t+d));put();say(song.times.length?"Timing moved and saved.":"Sync the lyrics first.")};
+$("earlier").onclick=()=>nudge(-.1);$("later").onclick=()=>nudge(.1);
+
+T.forEach((t,i)=>{
+  const b=document.createElement("button");b.textContent=t.name;b.setAttribute("aria-pressed",i===0);
+  b.onclick=()=>{tpl=i;[...$("templates").children].forEach((x,j)=>x.setAttribute("aria-pressed",i===j));if(mode==="idle")draw(song.times[0]+.5||0)};
+  $("templates").append(b);
+});
+$("videoFile").onchange=e=>{
+  halt();const f=e.target.files[0];if(video)URL.revokeObjectURL(video.src);video=null;
+  if(!f)return draw(0);
+  video=document.createElement("video");video.muted=true;video.loop=true;video.playsInline=true;video.preload="auto";
+  video.onloadeddata=()=>draw(0);video.onerror=()=>{video=null;say("That video can't be read. Try another.")};
+  video.src=URL.createObjectURL(f);video.load();
+};
+$("caption").oninput=()=>{if(mode==="idle")draw(+$("from").value||0)};
+
+function wrap(text,max){
+  const out=[];let line="";
+  for(let w of text.split(" ")){
+    const next=line?line+" "+w:w;
+    if(g.measureText(next).width>max&&line){out.push(line);line=w}else line=next;
+  }
+  out.push(line);return out;
+}
+function draw(t){
+  const s=T[tpl],W=cv.width,H=cv.height;
+  g.save();g.globalAlpha=1;g.shadowBlur=0;
+  if(video&&video.readyState>=2){
+    const k=Math.max(W/video.videoWidth,H/video.videoHeight),w=video.videoWidth*k,h=video.videoHeight*k;
+    g.drawImage(video,(W-w)/2,(H-h)/2,w,h);g.fillStyle=s.name==="Minimal"?"#ffffffa0":"#00000070";g.fillRect(0,0,W,H);
+  }else{const gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,s.bg[0]);gr.addColorStop(1,s.bg[1]);g.fillStyle=gr;g.fillRect(0,0,W,H)}
+  g.textAlign="center";g.textBaseline="middle";
+  g.fillStyle=s.color==="#111"?"#111":"#fff";g.font="700 34px system-ui,sans-serif";
+  wrap($("caption").value,W-100).forEach((l,i)=>g.fillText(l,W/2,170+i*42));
+  g.font="600 28px system-ui,sans-serif";g.fillText("Duraa David"+(song?" \u2022 "+song.name:""),W/2,H-230,W-80);
+  const l=song?lines():[],times=song?song.times:[];
+  let i=-1;while(i+1<times.length&&times[i+1]<=t)i++;
+  if(i>=0&&l[i]&&l[i]!=="-"){
+    const begin=times[i],end=i+1<times.length?times[i+1]:begin+5,age=t-begin,p=Math.min(1,age/Math.max(.3,(end-begin)*.9));
+    if(t<end){
+      g.font=s.font;
+      let text=s.up?l[i].toUpperCase():l[i];
+      const rows=wrap(text,W-110),gap=88,y=(s.low?H*.72:H/2)-(rows.length-1)*gap/2;
+      const a=Math.min(1,age/.15);
+      if(s.anim==="pop"){const k=.8+.2*a;g.translate(W/2,H/2);g.scale(k,k);g.translate(-W/2,-H/2)}
+      if(s.anim==="fade")g.globalAlpha=a;
+      if(s.anim==="slide"){g.globalAlpha=a;g.translate((1-a)*160,0)}
+      let shown=s.anim==="type"?Math.ceil(text.length*Math.min(1,p*1.6)):1e9,filled=p*rows.join("").length;
+      if(s.glow){g.shadowColor=s.hi;g.shadowBlur=28}
+      rows.forEach((r,n)=>{
+        const yy=y+n*gap,part=r.slice(0,Math.max(0,shown));shown-=r.length+1;
+        if(s.anim!=="fill"){g.fillStyle=s.anim==="pop"&&n===rows.length-1?s.hi:s.color;g.fillText(part,W/2,yy,W-80);return}
+        g.fillStyle=s.color;g.fillText(r,W/2,yy,W-80);
+        const w=Math.min(W-80,g.measureText(r).width),q=Math.max(0,Math.min(1,filled/r.length));filled-=r.length;
+        g.save();g.beginPath();g.rect(W/2-w/2,yy-50,w*q,100);g.clip();g.fillStyle=s.hi;g.fillText(r,W/2,yy,W-80);g.restore();
+      });
+    }
+  }
+  g.restore();
+}
+
+function range(){
+  const from=Math.max(0,Math.min(+$("from").value||0,buffer.duration-1));
+  return [from,Math.min(+$("len").value,buffer.duration-from)];
+}
+$("preview").onclick=async()=>{
+  halt();if(!await saveLyrics())return;const [f,n]=range();mode="preview";say(song.times.length?"Previewing...":"Previewing. Sync the lyrics to see them.");
+  start(f,n);src.onended=()=>{halt();say("")};loop();
+};
+$("make").onclick=async()=>{
+  halt();if(!window.MediaRecorder||!cv.captureStream){say("This browser can't make videos. Update it, or try Chrome or Safari.");return}
+  audio();
+  if(!await saveLyrics())return;
+  const [from,length]=range(),out=ctx.createMediaStreamDestination();
+  const stream=new MediaStream([...cv.captureStream(30).getVideoTracks(),...out.stream.getAudioTracks()]);
+  const type=["video/mp4;codecs=avc1.42E01F,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm"].find(t=>MediaRecorder.isTypeSupported(t));
+  const chunks=[];rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:5e6});
+  rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  rec.onstop=()=>{
+    const ext=type.startsWith("video/mp4")?"mp4":"webm",mime=type.split(";")[0];
+    file=new File(chunks,song.name+"-clip."+ext,{type:mime});
+    if($("out").src)URL.revokeObjectURL($("out").src);
+    const url=URL.createObjectURL(file);$("out").src=url;$("download").href=url;$("download").download=file.name;
+    $("share").hidden=!navigator.canShare?.({files:[file]});$("result").hidden=false;mode="idle";$("make").disabled=false;
+    say(ext==="mp4"?"Your video is ready.":"Your video is ready as WebM. Some apps need MP4, so you may need to convert it.");
+    $("result").scrollIntoView({behavior:"smooth"});
+  };
+  mode="make";$("make").disabled=true;$("result").hidden=true;say("Making your video ("+Math.round(length)+" seconds)...");
+  draw(from);start(from,length,out);rec.start(1000);loop();
+  src.onended=()=>{cancelAnimationFrame(raf);if(video)video.pause();rec.stop();src=null};
+};
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&mode!=="idle"){const was=mode;halt();say(was==="make"?"Stopped because you left the screen. Press Make video again.":"Stopped.")}});
+$("share").onclick=()=>navigator.share({files:[file]}).catch(()=>{});
+
+(async()=>{
+  try{const r=indexedDB.open("clipmaker",1);r.onupgradeneeded=()=>r.result.createObjectStore("songs",{keyPath:"id",autoIncrement:true});db=await req(r);await list()}
+  catch{say("This browser is blocking storage. Turn off private browsing and reload.")}
+})();
+</script></body></html>
