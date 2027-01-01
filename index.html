@@ -23,17 +23,63 @@ section{padding:72px 20px;border-top:1px solid #ffffff12;background:radial-gradi
 .list a{display:flex;justify-content:space-between;padding:18px 4px;border-bottom:1px solid #ffffff22;color:var(--ink);text-decoration:none;font:400 24px Anton,Impact,sans-serif;text-transform:uppercase}
 .list a span{color:var(--accent)}
 footer{padding:32px 20px;color:var(--muted);font-size:13px}
-</style></head><body>
+</style><style>
+[hidden]{display:none!important}
+#clock{display:flex;justify-content:center;gap:18px;font:400 40px Anton,Impact,sans-serif}#clock small{display:block;font:12px Inter,system-ui,sans-serif;color:var(--muted)}
+#fanForm{max-width:420px;margin:24px auto 0;text-align:left}
+#email{width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #ffffff40;background:#00000055;color:var(--ink);font:inherit}
+.check{display:flex;gap:10px;margin-top:14px;font-size:14px;color:var(--muted)}#fanForm button{cursor:pointer;font-family:inherit}#fanMsg{margin-top:12px;text-align:center}
+</style>
+</head><body>
 <header class="hero">
 <div class="kicker">Artist &middot; Producer</div><h1>Duraa David</h1>
 <p>Music out now on all streaming platforms.</p>
-<div class="row"><a class="pill main" href="#listen" rel="noopener">Listen now</a><a class="pill" href="unreleased.html">Unreleased</a><a class="pill" href="#follow">Follow</a></div>
+<div class="row"><a class="pill main" href="#listen" rel="noopener">Listen now</a><a class="pill" href="unreleased.html">Unreleased</a><a class="pill" href="#fans">Join the fan list</a><a class="pill" href="#follow">Follow</a></div>
 </header>
+<section id="drop" hidden><div class="kicker">Next drop</div><h2 id="dropTitle"></h2>
+<div id="clock" role="timer"></div>
+<div class="row"><a class="pill main" id="presave" target="_blank" rel="noopener" hidden>Pre-save</a></div></section>
 <section id="listen"><div class="kicker">Out now</div><h2>Listen</h2><p>Pick your platform.</p>
 <div class="list"><a href="https://open.spotify.com/artist/2fuOO1QrCQvt2ojvnfc19u" target="_blank" rel="noopener">Spotify<span>&rarr;</span></a><a href="https://music.apple.com/ca/artist/duraa-david/1619270473" target="_blank" rel="noopener">Apple Music<span>&rarr;</span></a><a href="https://music.youtube.com/channel/UCbq9bt7HpXkMtncRvridopQ" target="_blank" rel="noopener">YouTube Music<span>&rarr;</span></a><a href="https://audiomack.com/duraadavid" target="_blank" rel="noopener">Audiomack<span>&rarr;</span></a><a href="https://www.boomplay.com/search/default/Duraa%20David" target="_blank" rel="noopener">Boomplay<span>&rarr;</span></a></div></section>
 <section><div class="kicker">Discography</div><h2>Releases</h2>
 <div class="list"><a href="https://music.apple.com/ca/artist/duraa-david/1619270473" target="_blank" rel="noopener">Late Nights<span>2026</span></a><a href="https://music.apple.com/ca/artist/duraa-david/1619270473" target="_blank" rel="noopener">Bylaw<span>2026</span></a><a href="https://music.apple.com/ca/artist/duraa-david/1619270473" target="_blank" rel="noopener">Chaff To Champions<span>2022</span></a><a href="https://music.apple.com/ca/artist/duraa-david/1619270473" target="_blank" rel="noopener">Loyal to Music<span>2022</span></a><a href="https://music.apple.com/ca/artist/duraa-david/1619270473" target="_blank" rel="noopener">Batistuta<span>2022</span></a><a href="https://music.apple.com/ca/artist/duraa-david/1619270473" target="_blank" rel="noopener">Lift Me Up<span>2022</span></a><a href="https://music.apple.com/ca/artist/duraa-david/1619270473" target="_blank" rel="noopener">Make More Money<span>2020</span></a></div></section>
+<section id="fans"><div class="kicker">Fan list</div><h2>Hear it first</h2><p>Get news from Duraa David about new music.</p>
+<form id="fanForm"><label for="email">Email address</label><input id="email" type="email" required maxlength="254" autocomplete="email">
+<label class="check"><input id="consent" type="checkbox" required> <span>Yes, email me music news from Duraa David. I can unsubscribe at any time by messaging @Duraadavid on Instagram.</span></label>
+<div class="row"><button class="pill main">Join</button></div><p id="fanMsg" role="status"></p></form></section>
 <section id="follow"><div class="kicker">@Duraadavid</div><h2>Follow</h2><p>New music and updates on socials.</p>
 <div class="row"><a class="pill" href="https://www.instagram.com/Duraadavid" target="_blank" rel="noopener">Instagram</a><a class="pill" href="https://www.tiktok.com/@Duraadavid" target="_blank" rel="noopener">TikTok</a><a class="pill" href="https://x.com/Duraadavid" target="_blank" rel="noopener">X</a><a class="pill" href="https://www.youtube.com/@Duraadavid" target="_blank" rel="noopener">YouTube</a></div></section>
 <footer>&copy; 2027 Duraa David</footer>
+<script>
+(()=>{
+const API="https://ujdpynptxouekhlfbjei.supabase.co/rest/v1/",KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVqZHB5bnB0eG91ZWtobGZiamVpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg2OTIwODAsImV4cCI6MjExNDI2ODA4MH0.YYeqm-kvscffdcJHzAinD5fZj_mhVDLRMPgNUvA3k24";
+const H={apikey:KEY,Authorization:"Bearer "+KEY,"Content-Type":"application/json"};
+const $=id=>document.getElementById(id);
+$("fanForm").onsubmit=async e=>{
+  e.preventDefault();
+  const f=e.target,b=f.querySelector("button");b.disabled=true;$("fanMsg").textContent="Joining...";
+  try{
+    const r=await fetch(API+"fans",{method:"POST",headers:{...H,Prefer:"return=minimal"},body:JSON.stringify({email:$("email").value.trim(),consent:$("consent").checked})});
+    if(!r.ok)throw 0;
+    f.reset();$("fanMsg").textContent="You're on the list. Thank you!";
+  }catch{$("fanMsg").textContent="That didn't work. Check your email and try again."}
+  b.disabled=false;
+};
+(async()=>{
+  const r=await fetch(API+"next_drop?select=title,release_at,presave_url&release_at=gt."+new Date().toISOString()+"&order=release_at&limit=1",{headers:H});
+  if(!r.ok)return;
+  const [d]=await r.json();if(!d)return;
+  $("dropTitle").textContent=d.title;
+  if(d.presave_url){$("presave").href=d.presave_url;$("presave").hidden=false}
+  let timer;
+  const tick=()=>{
+    const t=Math.max(0,Math.floor((new Date(d.release_at)-Date.now())/1000));
+    if(!t){clearInterval(timer);$("clock").textContent="Out now";return}
+    $("clock").replaceChildren(...[[Math.floor(t/86400),"days"],[Math.floor(t/3600)%24,"hours"],[Math.floor(t/60)%60,"mins"],[t%60,"secs"]].map(([n,l])=>{
+      const u=document.createElement("div"),s=document.createElement("small");u.textContent=n;s.textContent=l;u.append(s);return u}));
+  };
+  timer=setInterval(tick,1000);tick();$("drop").hidden=false;
+})().catch(()=>{});
+})();
+</script>
 </body></html>
