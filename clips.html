@@ -41,13 +41,14 @@ video.out{display:block;width:100%;max-width:300px;margin:12px auto;border-radiu
 <label>Caption at the top<input id="caption" maxlength="60" placeholder="New music from Duraa David"></label>
 <label>Start the clip at (seconds into the song)<input id="from" type="number" min="0" step="0.5" value="0"></label>
 <label>Clip length<select id="len"><option value="15">15 seconds</option><option value="30" selected>30 seconds</option><option value="60">60 seconds</option></select></label>
+<label>Download quality<select id="quality"><option value="720">Standard (720p, smaller file)</option><option value="1080" selected>High (1080p)</option><option value="max">Extra high (1080p, largest file)</option></select></label>
 <canvas id="view" width="720" height="1280"></canvas>
 <div class="row"><button id="preview">Preview</button><button id="make" class="main">Make video</button></div>
 <p>While the video is being made, keep this screen open.</p>
 </div>
 <p id="status" role="status"></p>
 <div id="result" hidden><video class="out" id="out" controls playsinline></video>
-<div class="row"><button id="share" class="main">Share</button><a id="download"><button>Save file</button></a></div></div>
+<div class="row"><button id="share" class="main">Share</button><a id="download"><button>Download video</button></a></div></div>
 
 <script>
 const $=id=>document.getElementById(id), say=t=>$("status").textContent=t;
@@ -156,8 +157,8 @@ function wrap(text,max){
   out.push(line);return out;
 }
 function draw(t){
-  const s=T[tpl],W=cv.width,H=cv.height;
-  g.save();g.globalAlpha=1;g.shadowBlur=0;
+  const s=T[tpl],W=720,H=1280;
+  g.save();g.scale(cv.width/W,cv.height/H);g.globalAlpha=1;g.shadowBlur=0;
   if(video&&video.readyState>=2){
     const k=Math.max(W/video.videoWidth,H/video.videoHeight),w=video.videoWidth*k,h=video.videoHeight*k;
     g.drawImage(video,(W-w)/2,(H-h)/2,w,h);g.fillStyle=s.name==="Minimal"?"#ffffffa0":"#00000070";g.fillRect(0,0,W,H);
@@ -204,10 +205,11 @@ $("make").onclick=async()=>{
   halt();if(!window.MediaRecorder||!cv.captureStream){say("This browser can't make videos. Update it, or try Chrome or Safari.");return}
   audio();
   if(!await saveLyrics())return;
+  const q=$("quality").value,rate={720:5e6,1080:1e7,max:18e6}[q];
   const [from,length]=range(),out=ctx.createMediaStreamDestination();
   const stream=new MediaStream([...cv.captureStream(30).getVideoTracks(),...out.stream.getAudioTracks()]);
   const type=["video/mp4;codecs=avc1.42E01F,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm"].find(t=>MediaRecorder.isTypeSupported(t));
-  const chunks=[];rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:5e6});
+  const chunks=[];rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:rate,audioBitsPerSecond:192000});
   rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
   rec.onstop=()=>{
     const ext=type.startsWith("video/mp4")?"mp4":"webm",mime=type.split(";")[0];
@@ -225,6 +227,9 @@ $("make").onclick=async()=>{
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&mode!=="idle"){const was=mode;halt();say(was==="make"?"Stopped because you left the screen. Press Make video again.":"Stopped.")}});
 $("share").onclick=()=>navigator.share({files:[file]}).catch(()=>{});
 
+function size(){const w=$("quality").value==="720"?720:1080;cv.width=w;cv.height=w*16/9}
+$("quality").onchange=()=>{halt();size();if(buffer)draw(+$("from").value||0)};
+size();
 (async()=>{
   try{const r=indexedDB.open("clipmaker",1);r.onupgradeneeded=()=>r.result.createObjectStore("songs",{keyPath:"id",autoIncrement:true});db=await req(r);await list()}
   catch{say("This browser is blocking storage. Turn off private browsing and reload.")}
