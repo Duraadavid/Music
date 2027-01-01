@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Unreleased | Duraa David</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Mr+Dafoe&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d0606;--ink:#f7ece6;--muted:#c4aaa4;--accent:#ff4a3d}
+*{box-sizing:border-box;margin:0;padding:0}html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;text-align:center;overflow-x:hidden}
+h2{font:400 clamp(38px,10vw,72px)/1.1 Anton,Impact,sans-serif;text-transform:uppercase;margin:6px 0 12px}
+p{color:var(--muted);max-width:480px;margin:0 auto}
+.row{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:22px}
+.pill{display:inline-block;padding:11px 20px;border:1px solid #ffffff40;border-radius:99px;color:var(--ink);text-decoration:none;font-size:14px;font-weight:600;background:#00000055}
+.pill:hover,.pill:focus-visible{border-color:var(--accent)}
+.main{background:var(--accent);border-color:var(--accent);color:#1a0503}
+section{padding:72px 20px;border-top:1px solid #ffffff12;background:radial-gradient(at 50% 0,#3a1010,transparent 70%)}
+.list{max-width:480px;margin:28px auto 0;text-align:left}
+.list a{display:flex;justify-content:space-between;padding:18px 4px;border-bottom:1px solid #ffffff22;color:var(--ink);text-decoration:none;font:400 24px Anton,Impact,sans-serif;text-transform:uppercase}
+.list a span{color:var(--accent)}
+footer{padding:32px 20px;color:var(--muted);font-size:13px}
+.song{max-width:480px;margin:28px auto 0;padding:20px;border:1px solid #ffffff22;border-radius:16px;text-align:left}
+.song h3{font:400 24px Anton,Impact,sans-serif;text-transform:uppercase;overflow-wrap:anywhere}
+audio,input,textarea{width:100%;margin-top:12px}
+input,textarea{padding:12px;border-radius:10px;border:1px solid #ffffff40;background:#00000055;color:var(--ink);font:inherit}
+button{cursor:pointer;font-family:inherit}button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#1a0503}
+.note{margin-top:10px;font-size:14px;text-align:center}
+.comment{max-width:none;margin-top:14px;padding-top:12px;border-top:1px solid #ffffff22;font-size:14px;overflow-wrap:anywhere}
+.comment strong{display:block;color:var(--ink)}
+</style></head><body>
+<section style="min-height:100vh;border:0"><div class="kicker">Duraa David</div><h2>Unreleased</h2>
+<p>Should I drop it? Listen and tell me. Your name, vote and comment are public.</p>
+<div id="songs"><p class="note">Loading songs...</p></div>
+<div class="row"><a class="pill" href="index.html">Back to home</a></div></section>
+<script>
+const URL_="https://ujdpynptxouekhlfbjei.supabase.co", KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVqZHB5bnB0eG91ZWtobGZiamVpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg2OTIwODAsImV4cCI6MjExNDI2ODA4MH0.YYeqm-kvscffdcJHzAinD5fZj_mhVDLRMPgNUvA3k24";
+const H={apikey:KEY,Authorization:"Bearer "+KEY,"Content-Type":"application/json"};
+const box=document.getElementById("songs");
+const el=(t,p={})=>Object.assign(document.createElement(t),p);
+function card(file){
+  const c=el("form",{className:"song"});
+  const player=el("audio",{controls:true,preload:"none",src:URL_+"/storage/v1/object/public/unreleased/"+encodeURIComponent(file)});
+  player.setAttribute("controlsList","nodownload");
+  let vote=null;
+  const row=el("div",{className:"row"});
+  const btns=[["Drop it",true],["Not yet",false]].map(([label,v])=>{
+    const b=el("button",{type:"button",className:"pill",textContent:label});
+    b.setAttribute("aria-pressed","false");
+    b.onclick=()=>{vote=v;btns.forEach(x=>x.setAttribute("aria-pressed",String(x===b)))};
+    row.append(b);return b;});
+  const name=el("input",{placeholder:"Your name (optional)",maxLength:60});
+  const comment=el("textarea",{placeholder:"What do you think?",maxLength:500,rows:3});
+  const send=el("button",{className:"pill main",textContent:"Send"});
+  const sendRow=el("div",{className:"row"});sendRow.append(send);
+  const msg=el("p",{className:"note"});msg.setAttribute("role","status");
+  const tally=el("p",{className:"note"}), list=el("div");
+  async function load(){
+    try{
+      const f="?song="+encodeURIComponent("eq."+file);
+      const get=async p=>{const r=await fetch(URL_+"/rest/v1/"+p,{headers:H});if(!r.ok)throw 0;return r.json()};
+      const [votes,notes]=await Promise.all([
+        get("song_votes"+f+"&select=likes,not_yet"),
+        get("feedback"+f+"&select=name,comment,drop_it&comment=not.is.null&order=created_at.desc&limit=50")]);
+      const v=votes[0]||{likes:0,not_yet:0};
+      tally.textContent="♥ "+v.likes+" say drop it · "+v.not_yet+" say not yet";
+      list.replaceChildren(...notes.map(n=>{
+        const p=el("p",{className:"comment"});
+        p.append(el("strong",{textContent:(n.name||"Fan")+(n.drop_it?" ♥ ":" ")}),document.createTextNode(n.comment));
+        return p}));
+    }catch{tally.textContent="Comments couldn't load."}
+  }
+  load();
+  c.append(el("h3",{textContent:file.replace(/\.[^.]+$/,"")}),player,tally,row,name,comment,sendRow,msg,list);
+  c.onsubmit=async e=>{
+    e.preventDefault();
+    if(vote===null){msg.textContent="Pick Drop it or Not yet first.";return}
+    send.disabled=true;msg.textContent="Sending...";
+    try{
+      const r=await fetch(URL_+"/rest/v1/feedback",{method:"POST",headers:{...H,Prefer:"return=minimal"},
+        body:JSON.stringify({song:file,drop_it:vote,name:name.value.trim()||null,comment:comment.value.trim()||null})});
+      if(!r.ok)throw 0;
+      msg.textContent="Sent. Thank you!";load();
+    }catch{send.disabled=false;msg.textContent="That didn't send. Please try again."}
+  };
+  return c;
+}
+(async()=>{
+  try{
+    const r=await fetch(URL_+"/storage/v1/object/list/unreleased",{method:"POST",headers:H,
+      body:JSON.stringify({prefix:"",limit:100,sortBy:{column:"created_at",order:"desc"}})});
+    if(!r.ok)throw 0;
+    const files=(await r.json()).filter(f=>f.id&&!f.name.startsWith("."));
+    box.replaceChildren(...(files.length?files.map(f=>card(f.name)):[el("p",{className:"note",textContent:"No new songs yet. Check back soon."})]));
+  }catch{box.replaceChildren(el("p",{className:"note",textContent:"Songs couldn't load. Try again later."}))}
+})();
+</script></body></html>
