@@ -23,7 +23,6 @@ video.out{display:block;width:100%;max-width:300px;margin:12px auto;border-radiu
 
 <h2>1. Song</h2>
 <label>Choose a song<select id="songs"></select></label>
-<p>For released songs, add the file from this device. It stays private.</p>
 <label>Or add one from this device (MP3, M4A or WAV)<input id="audioFile" type="file" accept="audio/*"></label>
 <div id="editor" hidden>
 <label>Lyrics, one short line per row. Use a single - for an instrumental gap.<textarea id="lyrics" rows="8"></textarea></label>
@@ -68,7 +67,7 @@ const T=[
 const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const store=m=>db.transaction("songs",m).objectStore("songs");
 const API="https://ujdpynptxouekhlfbjei.supabase.co/storage/v1/object/", KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVqZHB5bnB0eG91ZWtobGZiamVpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg2OTIwODAsImV4cCI6MjExNDI2ODA4MH0.YYeqm-kvscffdcJHzAinD5fZj_mhVDLRMPgNUvA3k24";
-const site={unreleased:[]};
+const site={released:[]};
 async function siteSongs(){
   await Promise.all(Object.keys(site).map(async b=>{
     try{
@@ -80,11 +79,11 @@ async function siteSongs(){
 }
 const title=n=>n.replace(/\.[^.]+$/,"");
 async function list(id){
-  const all=await req(store("readonly").getAll());
+  const all=(await req(store("readonly").getAll())).filter(s=>!s.source?.startsWith("unreleased/"));
   const group=(label,options)=>{const o=document.createElement("optgroup");o.label=label;o.append(...(options.length?options:[Object.assign(new Option("None yet",""),{disabled:true})]));return o};
   const fromSite=b=>site[b].map(n=>{const saved=all.find(s=>s.source===b+"/"+n);return new Option(title(n),saved?saved.id:b+"/"+n)});
   const mine=all.filter(s=>!s.source||!site[s.source.split("/")[0]]?.includes(s.source.slice(s.source.indexOf("/")+1)));
-  $("songs").replaceChildren(new Option("Choose a song",""),group("Unreleased",fromSite("unreleased")),group("Added on this device",mine.map(s=>new Option(s.name,s.id))));
+  $("songs").replaceChildren(new Option("Choose a song",""),group("Released",fromSite("released")),group("Added on this device",mine.map(s=>new Option(s.name,s.id))));
   if(id)$("songs").value=id;
 }
 async function fromWebsite(source){
