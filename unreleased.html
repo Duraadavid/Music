@@ -38,8 +38,15 @@ const box=document.getElementById("songs");
 const el=(t,p={})=>Object.assign(document.createElement(t),p);
 function card(file){
   const c=el("form",{className:"song"});
-  const player=el("audio",{controls:true,preload:"none",src:URL_+"/storage/v1/object/public/unreleased/"+encodeURIComponent(file)});
-  player.setAttribute("controlsList","nodownload");
+  const audio=new Audio();audio.preload="none";audio.src=URL_+"/storage/v1/object/public/unreleased/"+encodeURIComponent(file);
+  const play=el("button",{type:"button",className:"pill",textContent:"\u25b6 Play"}), time=el("span",{className:"note"});
+  const player=el("div",{className:"row"});player.append(play,time);player.oncontextmenu=e=>e.preventDefault();
+  play.onclick=()=>{if(!audio.paused)return audio.pause();document.dispatchEvent(new CustomEvent("stopall"));audio.play().catch(()=>{time.textContent="Couldn't play this song."})};
+  document.addEventListener("stopall",()=>audio.pause());
+  audio.onplay=()=>play.textContent="\u275a\u275a Pause";
+  audio.onpause=()=>play.textContent="\u25b6 Play";
+  const mmss=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+  audio.ontimeupdate=()=>{time.textContent=mmss(audio.currentTime)+(isFinite(audio.duration)?" / "+mmss(audio.duration):"")};
   let vote=null;
   const row=el("div",{className:"row"});
   const btns=[["Drop it",true],["Not yet",false]].map(([label,v])=>{
